@@ -245,6 +245,163 @@ pip install -r requirements.txt
 
 Whenever working on the project, activate the virtual environment first.
 
+### PyAudio installation (possible build errors)
+
+PyAudio depends on PortAudio. On Raspberry Pi OS, installing it through `pip` can fail if the PortAudio development libraries and compilation tools are missing.
+
+#### 1. Install system dependencies
+
+Run:
+
+```bash
+sudo apt update
+
+sudo apt install -y \
+    portaudio19-dev \
+    python3-dev \
+    build-essential
+```
+
+These packages provide:
+
+| Package | Purpose |
+|---|---|
+| `portaudio19-dev` | PortAudio headers and libraries required by PyAudio |
+| `python3-dev` | Python development headers required for compiling Python extensions |
+| `build-essential` | Compiler and build tools |
+
+#### 2. Install PyAudio inside the virtual environment
+
+Activate the project's virtual environment:
+
+```bash
+source .venv/bin/activate
+```
+
+Install PyAudio:
+
+```bash
+pip install PyAudio==0.2.14
+```
+
+If a compatible prebuilt wheel is unavailable, pip should be able to build PyAudio using the system dependencies installed in the previous step.
+
+#### 3. Verify installation
+
+Run:
+
+```bash
+python -c "import pyaudio; print(pyaudio.__version__)"
+```
+
+Expected output:
+
+```text
+0.2.14
+```
+
+#### 4. Alternative: install the Debian package
+
+If building through pip continues to fail, Raspberry Pi OS also provides a system package:
+
+```bash
+sudo apt install python3-pyaudio
+```
+
+**Important:** A package installed through `apt` may not be visible inside an isolated Python virtual environment. The virtual environment must be configured to access system packages, or PyAudio should be installed through pip instead.
+
+#### Troubleshooting
+
+If installation fails with an error mentioning `portaudio.h`, install `portaudio19-dev`.
+
+If compilation fails because Python headers cannot be found, install `python3-dev`.
+
+After installing the missing dependencies, retry:
+
+```bash
+pip install PyAudio==0.2.14
+```
+
+### LiveKit WakeWord model installation
+
+The LiveKit WakeWord system requires two separate components:
+
+1. `livekit-wakeword` — Python inference library (in requirements.txt).
+2. `hey_livekit.onnx` — pretrained wakeword detection model.
+
+Do not use the older `0.2.1` version. It uses the previous inference implementation and is incompatible with the new streaming model.
+
+#### 1. Download the ONNX model
+
+Create a directory for the wakeword model:
+
+```bash
+mkdir -p models/wakeword
+```
+
+Download the model directly from LiveKit's repository:
+
+```bash
+curl -L \
+    https://raw.githubusercontent.com/livekit-examples/hello-wakeword/main/client/models/hey_livekit.onnx \
+    -o models/wakeword/hey_livekit.onnx
+```
+
+Official repository:
+
+https://github.com/livekit-examples/hello-wakeword
+
+Official model download:
+
+https://raw.githubusercontent.com/livekit-examples/hello-wakeword/main/client/models/hey_livekit.onnx
+
+#### 3. Verify the downloaded model
+
+Check that the file exists and is not empty:
+
+```bash
+ls -lh models/wakeword/hey_livekit.onnx
+```
+
+Optionally inspect its ONNX inputs:
+
+```python
+import onnxruntime as ort
+
+model = ort.InferenceSession(
+    "models/wakeword/hey_livekit.onnx"
+)
+
+for input_tensor in model.get_inputs():
+    print(input_tensor.name, input_tensor.shape)
+```
+
+The new streaming model should expose inputs including:
+
+- `chunk`
+- `audio`
+- `sub0`, `sub1`, `sub2`
+- `k`, `v`, `conv`
+- `ctx`, `step`
+
+If the model only exposes the old stateless classifier inputs, it is not the correct model version.
+
+#### 4. Load the model in Python
+
+Use the downloaded file when initializing the detector:
+
+```python
+from livekit.wakeword import WakeWordModel
+
+self.model = WakeWordModel(
+    models=["models/wakeword/hey_livekit.onnx"]
+)
+```
+
+The model expects mono audio at 16 kHz. The current microphone pipeline already provides this.
+
+**Important:** The `main` branch download URL is mutable. For a reproducible installation, preserve the tested ONNX file in the project or pin its exact Git commit when downloading it. Do not silently replace a working model with a newer version.
+
 ## Running the Robot
 
 With the hardware configured and the virtual environment activated:
@@ -257,11 +414,10 @@ Make sure Lucrehulk (the AI server) is running and accessible from the Raspberry
 
 ## Documentation
 
-- [Hardware Components & Project Costs](documentation/HARDWARE.md)
-- [Microphone Configuration](documentation/MICROPHONE.md)
+- [Microphone Configuration](Documentation/microphone_configuration.md)
 
 ---
 
 **Project:** General Kalani  
 **Repository:** kalani-rpi  
-**Platform:** Raspberry Pi 4 / Raspberry Pi OS
+**Tested Platform:** Raspberry Pi 4
